@@ -35,7 +35,12 @@ TEST_OBJFILES = $(TEST_CPPFILES:.cpp=.o)
 SDL_CONFIG = pkg-config sdl3
 
 
+# PortMaster always starts the game directly, including on desktop build hosts.
+ifeq ($(GLES),1)
+FLTK_INSTALLED :=
+else
 FLTK_INSTALLED := $(shell command -v fltk-config 2> /dev/null)
+endif
 ifdef FLTK_INSTALLED
 	FLTK_CXXFLAGS = `fltk-config --cxxflags`
 	FLTK_CFLAGS = `fltk-config --cflags`
@@ -56,7 +61,28 @@ LDFLAGS = `$(SDL_CONFIG) --libs` $(FLTK_LDFLAGS) $(MIDI_LDFLAGS) -lstdc++ -lm
 TEST_CXXFLAGS += -isystem $(GTEST_DIR)/include -I $(GTEST_DIR) -g -Wall -Wextra -pthread
 
 UNAME_S := $(shell uname -s)
-ifeq ($(UNAME_S),Darwin)
+ifeq ($(GLES),1)
+	GENERATED =
+	TARGET = sdlpal-gles
+	INTER = .gles
+	override CCFLAGS += -DPAL_UNIX_GLES
+	CFILES += gles/image.c
+ifeq ($(DIRECT_PAK),1)
+   TARGET = sdlpal-direct
+   INTER = .pak
+   CFILES += gles/movie.c gles/pak.c
+   override CCFLAGS += -DPAL_PAK_MOVIES
+   MOVIE_LIBS ?= -lavformat -lavcodec -lswscale -lavutil
+   PAK_LIBS ?= -lminizip -lz
+   PAK_WRAP = -Wl,--wrap=fopen,--wrap=access,--wrap=SDL_IOFromFile,--wrap=SDL_LoadFile,--wrap=SDL_GetPathInfo,--wrap=SDL_GlobDirectory
+   LDFLAGS += $(MOVIE_LIBS) $(PAK_LIBS) $(PAK_WRAP)
+endif
+	override CCFLAGS += -DPAL_HAS_PLATFORM_IMAGE
+	ART_LIBS ?= -lavif -lwebp
+	LDFLAGS += $(ART_LIBS)
+	LDFLAGS += -lGLESv2 -pthread
+	OBJFILES = $(TOBJFILES)
+else ifeq ($(UNAME_S),Darwin)
 	LDFLAGS += -framework OpenGL
 	OBJFILES = $(filter-out ../mini_glloader.unix.o, $(TOBJFILES))
 else
@@ -69,6 +95,29 @@ POSTCOMPILE = @mv -f $*$(INTER).Td $*$(INTER).d && touch $@
 .PHONY : all clean check
 
 all: $(TARGET)
+
+ifeq ($(GLES),1)
+../video_gpu$(INTER).o: gles/sources.inc
+
+gles/sources.inc: gles/shaders.py $(wildcard ../shaders/gpu*/*.vert ../shaders/gpu*/*.frag)
+	cd .. && python3 unix/gles/shaders.py > unix/$@.tmp && mv unix/$@.tmp unix/$@
+
+ifeq ($(DIRECT_PAK),1)
+.PHONY: check-pak
+check-pak: gles/test-pak
+	python3 gles/test_pak.py ./gles/test-pak
+
+gles/test-pak: gles/test_pak.c gles/pak.c
+	$(CC) $(CFLAGS) -UNDEBUG $^ -o $@ $(PAK_WRAP) $(PAK_LIBS) `$(SDL_CONFIG) --libs`
+endif
+
+.PHONY: check-gles
+check-gles: gles/test-gles
+	./gles/test-gles
+
+gles/test-gles: gles/test.c gles/handheld.h gles/gles.inc gles/sources.inc ../video_gpu_shaders.h ../video_gpu_hd_shaders.h
+	$(CC) $(CFLAGS) -UNDEBUG $< -o $@ $(LDFLAGS)
+endif
 
 $(TARGET): $(OBJFILES)
 	@echo [LD] $@
@@ -94,6 +143,9 @@ $(TEST_TARGET): $(OBJFILES) $(TEST_OBJFILES) gtest-all.o
 	@$(CXX) $^ -o $@ $(LDFLAGS) -lpthread
 
 clean:
+ifeq ($(GLES),1)
+	-@rm -f gles/sources.inc gles/test-gles gles/test-pak
+endif
 	-@rm -f $(TARGET) $(TEST_TARGET) $(OBJFILES) $(TEST_OBJFILES) $(DEPFILES)
 
 %.d: ;

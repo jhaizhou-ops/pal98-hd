@@ -21,6 +21,9 @@
 
 #include "main.h"
 #include <setjmp.h>
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/handheld.h"
+#endif
 
 #if SDL_VERSION_ATLEAST(3,0,0)
 #if __EMSCRIPTEN__
@@ -82,6 +85,14 @@ PAL_Init(
    }
 
    e = VIDEO_Startup();
+#ifdef PAL_UNIX_GLES
+   if (e == PAL_RENDERER_UNAVAILABLE)
+   {
+      VIDEO_Shutdown();
+      SDL_Quit();
+      exit(e);
+   }
+#endif
    if (e != 0)
    {
       TerminateOnError("Could not initialize Video: %d.\n", e);
@@ -496,6 +507,32 @@ main(
 --*/
 {
 #if !defined( __EMSCRIPTEN__ ) && !defined(__WINRT__) && !defined(__N3DS__)
+#ifdef PAL_UNIX_GLES
+   // Test the selected device and swapchain before opening any user data.
+   if (argc == 2 && !strcmp(argv[1], "--probe-renderer"))
+   {
+      if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
+      PAL_LoadConfig(FALSE);
+      gConfig.fEnableGPU = TRUE;
+      gConfig.fEnableGLSL = FALSE;
+      int status = VIDEO_Startup();
+      if (status == 0)
+      {
+         if (VIDEO_GetGPUDriverName())
+            printf("PAL_RENDERER=%s\n", PAL_UseVulkan() ? "vulkan" : "gles");
+         else
+            status = 1;
+         VIDEO_Shutdown();
+      }
+      SDL_Quit();
+      return status == PAL_RENDERER_UNAVAILABLE ? status : (status != 0);
+   }
+#endif
+#ifdef PAL_PAK_MOVIES
+   extern int PAL_OpenPak(const char *);
+   const char *pak = getenv("PAL98PAK");
+   if (pak && PAL_OpenPak(pak) != 0) return 1;
+#endif
    memset(gExecutablePath,0,PAL_MAX_PATH);
    strncpy(gExecutablePath, argv[0], PAL_MAX_PATH);
 #endif

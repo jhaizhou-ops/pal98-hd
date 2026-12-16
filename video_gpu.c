@@ -39,6 +39,9 @@
 //
 
 #include "main.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/handheld.h"
+#endif
 
 #if PAL_HAS_SDL_GPU
 
@@ -224,6 +227,13 @@ static SDL_GPUTexture *VIDEO_GPU_CreateTexture(SDL_GPUTextureFormat format, SDL_
    Uint32 uiWidth, Uint32 uiHeight);
 
 #include "video_gpu_hd_shaders.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/gles.inc"
+static bool fullLighting;
+#else
+#define PAL_FRAME_TEXTURE SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM
+#define PAL_FRAME_PIXELS SDL_PIXELFORMAT_BGRA32
+#endif
 #include "video_gpu_hd.inc"
 
 static SDL_GPUCommandBuffer *
@@ -3129,6 +3139,12 @@ VIDEO_GPU_Present(
       if (VIDEO_GPU_HDUpdateGBuf())
       {
          VIDEO_GPU_HDFillLightParams(&params);
+#ifdef PAL_UNIX_GLES
+         // On handheld GPUs these two multi-tap passes dominate map rendering.
+         // Disable depth blur and bloom while retaining the scene light sources.
+         if (!fullLighting)
+            params.focus[1] = params.focus[2] = 0.0f;
+#endif
       }
       params.ui = VIDEO_HDUI_Upload();
       params.safe[0] = (float)(g_iSafeX * sc);
@@ -3234,7 +3250,7 @@ VIDEO_GPU_PresentSurface(
    {
       SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pRGBTexture);
 
-      gGPU.pRGBTexture = VIDEO_GPU_CreateTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
+      gGPU.pRGBTexture = VIDEO_GPU_CreateTexture(PAL_FRAME_TEXTURE,
          SDL_GPU_TEXTUREUSAGE_SAMPLER, pSurface->w, pSurface->h);
       gGPU.uiRGBWidth = pSurface->w;
       gGPU.uiRGBHeight = pSurface->h;
@@ -3267,7 +3283,7 @@ VIDEO_GPU_PresentSurface(
    }
 
    SDL_ConvertPixels(pSurface->w, pSurface->h, pSurface->format, pSurface->pixels, pSurface->pitch,
-      SDL_PIXELFORMAT_BGRA32, pMapped, pSurface->w * 4);
+      PAL_FRAME_PIXELS, pMapped, pSurface->w * 4);
    SDL_UnmapGPUTransferBuffer(gGPU.pDevice, pBuffer);
 
    pCopyPass = SDL_BeginGPUCopyPass(VIDEO_GPU_Commands());
@@ -3519,6 +3535,13 @@ VIDEO_GPU_Init(
    const bool fDebug = false;
 #endif
 
+#ifdef PAL_UNIX_GLES
+   fullLighting = PAL_HandheldOption("SDLPAL_HD_QUALITY", "full");
+   UTIL_LogOutput(LOGLEVEL_DEBUG, "[Handheld] lighting=%s\n", fullLighting ? "full" : "fast");
+   if (!PAL_UseVulkan())
+      gGPU.pDevice = esInit();
+   else
+#endif
    //
    // 用不到的 Vulkan 可选功能不要求（2026-12-12 网友反馈部分安卓机没有高清、没有「画面设置」：
    // SDL 默认要求 clip distance / depth clamp / 间接绘制首实例 / 各向异性，缺一项就建不出设备，整个退回原版画面）。
@@ -3526,6 +3549,9 @@ VIDEO_GPU_Init(
    //
    {
       SDL_PropertiesID props = SDL_CreateProperties();
+#ifdef PAL_UNIX_GLES
+      SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
+#endif
       SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, fDebug);
       SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, (SHADER_FORMATS & SDL_GPU_SHADERFORMAT_SPIRV) != 0);
       SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, (SHADER_FORMATS & SDL_GPU_SHADERFORMAT_DXIL) != 0);
@@ -3924,6 +3950,10 @@ VIDEO_GPU_SetOverlay(
    SDL_DestroySurface(pRGBA);
 }
 
+#ifdef PAL_PAK_MOVIES
+#include "unix/gles/movie.h"
+#endif
+
 static SDL_Surface *
 VIDEO_HD_LoadRGBA(
    const char *pszPath
@@ -3958,7 +3988,12 @@ VIDEO_HD_AVIFrame(
    for (p = pszAvi; *p; p++) if (*p == '/' || *p == '\\') b = p + 1;
    for (p = b; *p && *p != '.' && n < (int)sizeof(name) - 1; p++) name[n++] = (char)SDL_tolower((unsigned char)*p);
    name[n] = '\0';
-   pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/avi/%s/%04d.jpg", gHD.szArt, name, iFrame));
+#ifdef PAL_PAK_MOVIES
+   if (SDL_getenv("PAL_DIRECT_PAK"))
+      pFrame = PAL_MovieFrame(PAL_va(0, "%s/avi/%s/frames.mp4", gHD.szArt, name), iFrame);
+   else
+#endif
+      pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/avi/%s/%04d.jpg", gHD.szArt, name, iFrame));
    if (pFrame == NULL) return NULL;
    W = pFrame->w; H = pFrame->h;
    cw = W; ch = W * g_iCanvasH / g_iCanvasW;
@@ -4002,7 +4037,12 @@ VIDEO_HD_RNGFrame(
    if (gpGlobals->fNightPalette) return FALSE;
    pEntry = VIDEO_GPU_FindSurface(pSurface);
    if (pEntry == NULL || pEntry->pHD == NULL) return FALSE;
-   pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/rng/%04d/%04d.jpg", gHD.szArt, iNum, iFrame));
+#ifdef PAL_PAK_MOVIES
+   if (SDL_getenv("PAL_DIRECT_PAK"))
+      pFrame = PAL_MovieFrame(PAL_va(0, "%s/rng/%04d/frames.mp4", gHD.szArt, iNum), iFrame);
+   else
+#endif
+      pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/rng/%04d/%04d.jpg", gHD.szArt, iNum, iFrame));
    if (pFrame == NULL) return FALSE;
    FW = PARTIAL_WIDTH * s; FH = PARTIAL_HEIGHT * s;
    //

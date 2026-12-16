@@ -52,6 +52,9 @@
  *   http://www.pcisys.net/~melanson/codecs/
  */
 
+#ifdef PAL_PAK_MOVIES
+#include "unix/gles/movie.h"
+#endif
 #include "util.h"
 #include "audio.h"
 #include "aviplay.h"
@@ -764,6 +767,9 @@ PAL_PlayAVI(
 		avi->pbAudioBuf = NULL;
 	}
 
+#ifdef PAL_PAK_MOVIES
+   PAL_CloseMovie();
+#endif
 	fclose(fp);
 
 	return TRUE;

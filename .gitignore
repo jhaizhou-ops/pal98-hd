@@ -282,3 +282,5 @@ emscripten/*.cpp
 
 # macOS Trashes
 *.DS_Store
+/unix/sdlpal-gles
+/unix/sdlpal-direct

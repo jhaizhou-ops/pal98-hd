@@ -1,0 +1,62 @@
+name: PortMaster CI
+
+on:
+  pull_request:
+    branches: [ "main", "master" ]
+    paths:
+      - '.github/workflows/portmaster.yml'
+      - '.gitmodules'
+      - '3rd/SDL'
+      - 'unix/**'
+      - 'shaders/**'
+      - 'sdl_compat/**'
+      - '*.c'
+      - '*.cpp'
+      - '*.h'
+      - '*.inc'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          build-essential cmake ninja-build pkg-config python3 \
+          libgles2-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+          libavif-dev libwebp-dev libminizip-dev zlib1g-dev \
+          libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+    - name: Build the pinned SDL3 for offscreen testing
+      run: |
+        git submodule update --init --depth 1 -- 3rd/SDL
+        cmake -S 3rd/SDL -B build-sdl -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl" -DCMAKE_INSTALL_LIBDIR=lib \
+          -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF \
+          -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF
+        cmake --build build-sdl --target install --parallel 4
+        echo "PKG_CONFIG_PATH=$RUNNER_TEMP/sdl/lib/pkgconfig" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$RUNNER_TEMP/sdl/lib" >> "$GITHUB_ENV"
+    - name: Build the handheld executable
+      run: make -C unix -j4 GLES=1 DIRECT_PAK=1 USE_ALSA=0 all
+    - name: Test the launcher and synthetic archives
+      run: |
+        bash unix/portmaster/test_launcher.sh
+        make -C unix GLES=1 DIRECT_PAK=1 USE_ALSA=0 check-pak
+    - name: Check GLES 3.0 with Mesa
+      env:
+        SDL_VIDEO_DRIVER: offscreen
+        EGL_PLATFORM: surfaceless
+        LIBGL_ALWAYS_SOFTWARE: '1'
+        MESA_GLES_VERSION_OVERRIDE: '3.0'
+      run: |
+        make -C unix GLES=1 USE_ALSA=0 check-gles
+        unix/sdlpal-direct --probe-renderer | grep -Fx 'PAL_RENDERER=gles'

@@ -169,6 +169,11 @@ UTIL_Platform_Init(
 )
 {
    UTIL_LogAddOutputCallback(OHOS_Log, PAL_DEFAULT_LOGLEVEL);
+   //
+   // 资源包带的默认配置是 LogLevel=1（调试）：每执行一条脚本就在游戏线程里开关一次日志文件，越玩越大。
+   // 平时只记警告以上；要看脚本日志，在 save/env.txt 里写 SDLPAL_LOG_DEBUG=1
+   //
+   if (SDL_getenv("SDLPAL_LOG_DEBUG") == NULL && gConfig.iLogLevel < LOGLEVEL_WARNING) gConfig.iLogLevel = LOGLEVEL_WARNING;
    gConfig.fLaunchSetting = FALSE;
    gConfig.fUseTouchOverlay = TRUE;       // 菜单钮总是生成；PC 上没摸过触摸屏时不画（UTIL_OHOSTouchUI）
    return 0;

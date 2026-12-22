@@ -34,6 +34,8 @@ extern "C"
 #endif
 const char *UTIL_HDArtPath(void);
 
+# define PAL_DEFAULT_LOGFILE   "sdlpal.log"         // 默认写日志（save/sdlpal.log，每次启动清空，只记警告以上），同安卓
+# define PAL_APP_EVENTS_OFF_THREAD 1              // 切后台 / 回前台的通知来自界面线程，不是跑引擎的线程（input.c）
 # define PAL_HAS_TOUCH         1
 # define PAL_HAS_MOUSE         0                   // 不用老的九宫格鼠标；鸿蒙 PC 的鼠标由 PAL_OHOSMouse 处理
 # define PAL_OHOS_MOUSE        1
@@ -43,6 +45,7 @@ const char *UTIL_HDArtPath(void);
 # define PAL_HD_UPSCALE        1                   // 高清画面按屏幕物理像素重建（sgsr.frag），不直接线性放大
 # define PAL_HD_SOFT_TEXT      1                   // 字和数字的边缘按字库灰度过渡，不切成硬台阶
 # define PAL_HD_DIGITS         1                   // 状态、金钱、存档次数的数字用美术包里的高清数字，不放大 8 像素点阵
+# define PAL_KEY_LATCH         1                   // 快速点一下的键也不漏（菜单读键盘的间隔比一次点按还长）
 # define PAL_ARROW_REPEAT      1                   // 按住方向键 / 翻页键，菜单和列表一直往下翻
 # define PAL_HD_CRT_RESET      1                   // 以前的版本误按 C 就一直开着复古滤镜：升级后第一次进来关掉一次
 # define PAL_LIVE_CANVAS       1                   // 折叠屏展开 / 合上、分屏、拖窗口后按新比例重定画布（VIDEO_RefitCanvas）

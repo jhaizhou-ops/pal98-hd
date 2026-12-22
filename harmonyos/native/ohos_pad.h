@@ -26,6 +26,11 @@ UTIL_OHOSPadInit(
    VOID
 );
 
+VOID
+UTIL_OHOSPadReset(
+   VOID
+);
+
 Uint32
 UTIL_OHOSPadRead(
    Uint32 *puPressed,

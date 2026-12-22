@@ -104,18 +104,27 @@ static void Pad_OnHat(const struct GamePad_AxisEvent *e) { Pad_Store(pfnHatX, e,
 static void Pad_OnLT(const struct GamePad_AxisEvent *e) { Pad_Store(pfnBrake, e, &g_iLT); }
 static void Pad_OnRT(const struct GamePad_AxisEvent *e) { Pad_Store(pfnGas, e, &g_iRT); }
 
+VOID
+UTIL_OHOSPadReset(
+   VOID
+)
+/*++
+  当作什么都没按着：手柄接上、断开，或者从后台回来（中间松开的键收不到「松开」）。
+--*/
+{
+   SDL_SetAtomicInt(&g_iButtons, 0); SDL_SetAtomicInt(&g_iKeys, 0);
+   SDL_SetAtomicInt(&g_iLX, 0); SDL_SetAtomicInt(&g_iLY, 0);
+   SDL_SetAtomicInt(&g_iDX, 0); SDL_SetAtomicInt(&g_iDY, 0);
+   SDL_SetAtomicInt(&g_iLT, 0); SDL_SetAtomicInt(&g_iRT, 0);
+   SDL_SetAtomicInt(&g_iPressed, 0);
+}
+
 static void
 Pad_OnDevice(
    const struct GameDevice_DeviceEvent *e
 )
 {
-   //
-   // 接上、断开都从没按键开始：断开时按着的键不会再收到松开
-   //
-   SDL_SetAtomicInt(&g_iButtons, 0); SDL_SetAtomicInt(&g_iKeys, 0);
-   SDL_SetAtomicInt(&g_iLX, 0); SDL_SetAtomicInt(&g_iLY, 0);
-   SDL_SetAtomicInt(&g_iDX, 0); SDL_SetAtomicInt(&g_iDY, 0);
-   SDL_SetAtomicInt(&g_iLT, 0); SDL_SetAtomicInt(&g_iRT, 0);
+   UTIL_OHOSPadReset();
    PAD_LOG("pad: device changed");
 }
 

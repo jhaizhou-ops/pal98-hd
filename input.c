@@ -26,6 +26,9 @@
 #endif
 
 volatile PALINPUTSTATE   g_InputState;
+#if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
+static volatile BOOL     g_fResumed = FALSE;      // 刚从后台回来，还没重画
+#endif
 #if PAL_HAS_JOYSTICKS
 static SDL_Joystick     *g_pJoy = NULL;
 #endif
@@ -48,6 +51,10 @@ static SDL_Joystick     *g_pJoy = NULL;
 #endif
 
 BOOL                     g_fUseJoystick = TRUE;
+
+#if defined(PAL_KEY_LATCH) && PAL_KEY_LATCH
+static BOOL              g_rgfKeyTapped[SDL_SCANCODE_COUNT];     // 上次读键盘以后按下过（哪怕已经松开）
+#endif
 
 static void _default_init_filter() {}
 static int _default_input_event_filter(const SDL_Event *event, volatile PALINPUTSTATE *state) { return 0; }
@@ -109,6 +116,7 @@ static const int g_KeyMap[][2] = {
 static struct
 {
    Uint32   uDown;            // 上次读到的
+   Uint32   uTap;             // 这一次读到的「按下过」
    int      iStick;           // 左摇杆正按着哪个方向键（kPadUp / Down / Left / Right），0 = 没推
 } g_Pad;
 
@@ -150,6 +158,7 @@ PAL_PadUpdate(
       }
    }
    g_Pad.uDown = now;
+   g_Pad.uTap = pressed;
 
    //
    // 左摇杆 → 方向键。上 / 右 / 下 / 左 和键盘一致（上 = 往右上走……），斜推就是那个斜方向；
@@ -195,7 +204,7 @@ PAL_PadArrow(
    int   key
 )
 {
-   Uint32 b = g_Pad.uDown | (Uint32)g_Pad.iStick;
+   Uint32 b = g_Pad.uDown | g_Pad.uTap | (Uint32)g_Pad.iStick;
    return ((key & kKeyUp) && (b & kPadUp)) || ((key & kKeyDown) && (b & kPadDown)) ||
       ((key & kKeyLeft) && (b & kPadLeft)) || ((key & kKeyRight) && (b & kPadRight));
 }
@@ -429,7 +438,23 @@ PAL_UpdateKeyboardState(
    for (i = 0; i < sizeof(g_KeyMap) / sizeof(g_KeyMap[0]); i++)
    {
 #if SDL_VERSION_ATLEAST(3,0,0)
-      BOOL fDown = keyState[SDL_GetScancodeFromKey(g_KeyMap[i][0], &mod)];
+      SDL_Scancode sc = SDL_GetScancodeFromKey(g_KeyMap[i][0], &mod);
+      BOOL fDown = keyState[sc];
+#if defined(PAL_KEY_LATCH) && PAL_KEY_LATCH
+      //
+      // 菜单 50 毫秒以上才读一次键盘，只看「现在按没按着」，按得快就漏掉。按下事件都记着：两次读之间按下过就算按了；
+      // 上次读时还按着、中间松开又按下，也算新的一下
+      //
+      if (sc != SDL_SCANCODE_UNKNOWN && g_rgfKeyTapped[sc])
+      {
+         fDown = TRUE;
+         if (rgdwKeyLastTime[i] != 0)
+         {
+            PAL_KeyUp(rgiKeyPressed[i]);
+            rgdwKeyLastTime[i] = 0;
+         }
+      }
+#endif
 #if defined(PAL_OHOS_PAD) && PAL_OHOS_PAD
       if (g_KeyMap[i][0] == SDLK_UP || g_KeyMap[i][0] == SDLK_DOWN || g_KeyMap[i][0] == SDLK_LEFT || g_KeyMap[i][0] == SDLK_RIGHT)
       {
@@ -486,6 +511,9 @@ PAL_UpdateKeyboardState(
          }
       }
    }
+#if defined(PAL_KEY_LATCH) && PAL_KEY_LATCH
+   SDL_zeroa(g_rgfKeyTapped);
+#endif
 }
 
 static VOID
@@ -528,6 +556,9 @@ PAL_KeyboardEventFilter(
 #endif
    if (lpEvent->type == SDL_KEYDOWN)
    {
+#if defined(PAL_KEY_LATCH) && PAL_KEY_LATCH
+      if (!lpEvent3->key.repeat && lpEvent3->key.scancode < SDL_SCANCODE_COUNT) g_rgfKeyTapped[lpEvent3->key.scancode] = TRUE;
+#endif
       //
       // Pressed a key
       //
@@ -1459,10 +1490,17 @@ PAL_SetAppInBackground(
    g_bRenderPaused = fBackground;
    g_bAppInBackground = fBackground;
 
+#if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
+   //
+   // 这里在系统的界面线程上，不能画：会和游戏线程抢同一份 GPU 命令。留个记号，PAL_ProcessEvent 回来时再画
+   //
+   if (!fBackground) g_fResumed = TRUE;
+#else
    if (!fBackground)
    {
       VIDEO_UpdateScreen(NULL);
    }
+#endif
 }
 #endif
 
@@ -1827,6 +1865,38 @@ PAL_PollEvent(
    return ret;
 }
 
+#if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
+static VOID
+PAL_AppResumed(
+   VOID
+)
+/*++
+  从后台回来（游戏线程上调用）：按键、手柄、鼠标、手指全当没按着——切走时按着的，松开事件多半收不到，
+  不清的话主角会自己一直走，或者触屏以为还有一根手指按着、怎么点都不对。然后重画一帧。
+--*/
+{
+   SDL_ResetKeyboard();
+#if defined(PAL_KEY_LATCH) && PAL_KEY_LATCH
+   SDL_zeroa(g_rgfKeyTapped);
+#endif
+#if defined(PAL_OHOS_PAD) && PAL_OHOS_PAD
+   UTIL_OHOSPadReset();
+#endif
+#if PAL_HAS_TOUCH
+   SDL_zero(g_MT);
+#endif
+#if defined(PAL_OHOS_MOUSE) && PAL_OHOS_MOUSE
+   SDL_zero(g_OM);
+#endif
+#if defined(PAL_CLICK_MOVE) && PAL_CLICK_MOVE
+   PAL_ClickMoveRelease();
+   g_InputState.fSteer = FALSE;
+#endif
+   g_InputState.dir = kDirUnknown;
+   VIDEO_UpdateScreen(NULL);
+}
+#endif
+
 VOID
 PAL_ProcessEvent(
    VOID
@@ -1855,11 +1925,30 @@ PAL_ProcessEvent(
    // The game waits here while it is in the background, without drawing anything. That also
    // keeps work for the GPU from piling up, as none of it can be submitted from there.
    //
+#if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
+   if (g_bAppInBackground && gAudioDevice.fOpened)
+   {
+      SDL_PauseAudioDevice(gAudioDevice.id);       // 别的平台 SDL 自己停，鸿蒙的没做：不停的话切到桌面音乐还在响
+      while (g_bAppInBackground)
+      {
+         SDL_Delay(50);
+         while (PAL_PollEvent(NULL));
+      }
+      SDL_ResumeAudioDevice(gAudioDevice.id);
+   }
+#endif
    while (g_bAppInBackground)
    {
       SDL_Delay(50);
       while (PAL_PollEvent(NULL));
    }
+#if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
+   if (g_fResumed)
+   {
+      g_fResumed = FALSE;
+      PAL_AppResumed();
+   }
+#endif
 
 #if defined(PAL_OHOS_PAD) && PAL_OHOS_PAD
    PAL_PadUpdate();

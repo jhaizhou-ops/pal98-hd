@@ -259,11 +259,6 @@ VIDEO_GPU_SetMapContext(
    INT             iViewportY
 );
 
-VOID
-VIDEO_GPU_SceneCovered(
-   VOID
-);
-
 BOOL VIDEO_HD_Shown(VOID);
 BOOL VIDEO_HD_CRT(VOID);
 VOID VIDEO_HD_SetCRT(BOOL fOn);
@@ -383,7 +378,6 @@ PAL_C_LINKAGE_END
 #define VIDEO_HDUI_Text(s, x, y, z, c, sh, al) 0
 #define VIDEO_HDUI_TextWidth(s, z)            0
 #define VIDEO_GPU_SetMapContext(m, p, n, s, x, y) ((void)0)
-#define VIDEO_GPU_SceneCovered()              ((void)0)
 #define VIDEO_GPU_WriteImage(s, p, x, y, c)   FALSE
 #define VIDEO_GPU_BeginPartialImage(s)        ((BYTE *)NULL)
 #define VIDEO_GPU_EndPartialImage(s, x, y)    ((void)0)

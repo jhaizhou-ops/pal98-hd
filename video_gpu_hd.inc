@@ -1217,6 +1217,17 @@ VIDEO_GPU_SetMapContext(
    }
 }
 
+VOID
+VIDEO_GPU_SceneCovered(
+   VOID
+)
+/*++
+  整屏的图（状态页、装备页……）盖住了地图：先不打光，下次画地图（VIDEO_GPU_SetMapContext）时恢复。
+--*/
+{
+   gHDMap.fSceneValid = FALSE;
+}
+
 static SDL_Surface *
 VIDEO_GPU_HDLoadChunkFile(
    const char *pszBase,

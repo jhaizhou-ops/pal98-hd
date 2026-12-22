@@ -727,7 +727,11 @@ PAL_FBPBlitToSurfaceEx(
 {
    int       x, y, sx, sy;
    LPBYTE    p;
-   if (lpDstSurface == gpScreen) PAL_ModernInkBoxClear();   // 整屏画图（状态页等）：之前的国风框都没了
+   if (lpDstSurface == gpScreen)
+   {
+      PAL_ModernInkBoxClear();         // 整屏画图（状态页等）：之前的国风框都没了
+      VIDEO_GPU_SceneCovered();        // 地图也被盖住了：房间里的灯光、窗光不能照在这张图上
+   }
 
    if (lpBitmapFBP == NULL || lpDstSurface == NULL || !VIDEO_IsCanvasSurface(lpDstSurface))
    {

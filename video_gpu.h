@@ -298,6 +298,7 @@ BOOL VIDEO_HDUI_Bar(int x, int y, int w, int h, int num, int den, const char *ps
 BOOL VIDEO_HD_RegisterPanelRLE(LPCBITMAPRLE lpBitmapRLE);
 VOID VIDEO_HD_RegisterDigitRLE(LPCBITMAPRLE lpBitmapRLE, LPCBITMAPRLE lpInkRLE);     // 彩色数字：用墨色高清数字换色
 BOOL VIDEO_HDUI_FaceRLE(LPCBITMAPRLE lpBitmapRLE, int cx, int bottom, int h);
+BOOL VIDEO_HDUI_FacePath(LPCBITMAPRLE lpBitmapRLE, char *pszOut, size_t cb);
 VOID VIDEO_HDUI_SetOverlay(BOOL fOn);
 VOID VIDEO_HDUI_SetBottom(BOOL fBottom);
 int  VIDEO_HDUI_Text(LPCWSTR lpszText, int x, int y, int size, Uint32 rgba, BOOL fShadow, int align);

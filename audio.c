@@ -30,6 +30,10 @@
 #include "aviplay.h"
 #include <math.h>
 
+#if defined(PAL_AUDIO_WATCHDOG) && PAL_AUDIO_WATCHDOG
+static SDL_AtomicInt g_iAudioTick;      // 系统上一次来取声音的时刻
+#endif
+
 /* WASAPI need fewer samples for less gapping */
 #ifndef PAL_AUDIO_FORCE_BUFFER_SIZE_WASAPI
 # define PAL_AUDIO_FORCE_BUFFER_SIZE_WASAPI   512
@@ -103,6 +107,9 @@ AUDIO_FillBuffer(
 --*/
 {
    memset(stream, 0, len);
+#if defined(PAL_AUDIO_WATCHDOG) && PAL_AUDIO_WATCHDOG
+   SDL_SetAtomicInt(&g_iAudioTick, (int)SDL_GetTicks());
+#endif
 
    //
    // Play music
@@ -162,6 +169,40 @@ static void SDLCALL AUDIO_FillBuffer_Wrapper(void* userdata, SDL_AudioStream* st
 			SDL_stack_free(data);
 		}
 	}
+}
+#endif
+
+#if defined(PAL_AUDIO_WATCHDOG) && PAL_AUDIO_WATCHDOG
+VOID
+AUDIO_Watchdog(
+   BOOL       fReset
+)
+/*++
+  游戏线程上常调。来电、闹钟、别的应用播放声音时，系统会停掉我们的声音，之后不会自己恢复；
+  在前台超过两秒没有来取声音，就重新打开声音设备（播放到哪里不变），打不开隔五秒再试。
+  fReset = 刚从后台回来，从现在重新算。
+--*/
+{
+   static Uint64 qwNext = 0;
+   Uint64        now = SDL_GetTicks();
+   int           iSelectedDeviceID = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;      // SDL_OpenAudio 宏里用
+
+   if (fReset || !gAudioDevice.fOpened)
+   {
+      qwNext = now + 2000;
+      return;
+   }
+   if (now < qwNext) return;
+   if ((int)now - SDL_GetAtomicInt(&g_iAudioTick) < 2000)
+   {
+      qwNext = now + 500;
+      return;
+   }
+   qwNext = now + 5000;
+   UTIL_LogOutput(LOGLEVEL_WARNING, "[AUDIO] stopped by the system, reopening\n");
+   SDL_CloseAudio();
+   SDL_CloseAudioDevice(gAudioDevice.id);      // 上一行只拆了流，设备要另外关，不然底下还是停着的那个
+   if (SDL_OpenAudio(&gAudioDevice.spec, &gAudioDevice.spec)) SDL_PauseAudio(0);
 }
 #endif
 

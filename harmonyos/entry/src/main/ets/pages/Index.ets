@@ -7,6 +7,8 @@
 //   - 测试：用 hdc 把 .pal98pak 推进 files/（hdc file send -b <包名> x.pal98pak data/storage/el2/base/files/），
 //     下次启动自动导入，导完删掉。
 //   - 换新资源包：游戏里「系统 → 画面设置 → 更换资源包」，确认后重启到导入界面；存档在 files/save/，不受影响。
+//   - 图标长按菜单、桌面卡片（launchAction）：继续游戏（冷启动时直接读最近的存档）、导出 / 导入存档、更换资源包。
+//   - 返回手势：游戏里 = 菜单 / 返回键；片头、主菜单、导入界面要连滑两次才退出。
 //   - 转换可中断续做（libpalinstall.so）；PC（2in1）进游戏前把窗口最大化。
 import { common } from '@kit.AbilityKit';
 import { picker, fileIo as fs } from '@kit.CoreFileKit';
@@ -15,6 +17,9 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import { KeyCode } from '@kit.InputKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import pal from 'libpalinstall.so';
+import { SafeArea, SafeAreaInfo } from '../common/SafeArea';
+import { applyImport, copyToUri, packSaves, readImport, SaveSlot, slotName } from '../saves/Saves';
+import { refreshForms } from '../form/CardData';
 
 const DOMAIN = 0x0098;
 const TAG = 'pal98-ui';
@@ -73,6 +78,14 @@ struct Index {
   @State tip: string = '';
   @State message: string = '';
   @State replacing: boolean = false;      // 「更换资源包」进来的：旧资源还在，可以直接回游戏
+  @State insetLeft: number = 0;           // 挖孔、圆角、导航条让出的距离（vp），只给导入界面的字和按钮用
+  @State insetRight: number = 0;
+  @State insetBottom: number = 0;
+  @State gameTop: number = 0;             // 小窗、分屏时顶部控制条的高度（vp）：藏不掉，画面整个往下让
+  @StorageLink('launchAction') @Watch('onLaunchAction') launchAction: string = '';
+  private safeArea: SafeArea | undefined = undefined;
+  private lastBack: number = 0;
+  private transferring: boolean = false;
   private askTimer: number = -1;
   private filesDir: string = '';
   private timer: number = -1;
@@ -89,7 +102,9 @@ struct Index {
     const st = pal.status(this.filesDir);
     hilog.info(DOMAIN, TAG, 'status installed=%{public}s version=%{public}s pending=%{public}s',
       String(st.installed), st.version, st.pending);
-    if (st.installed && st.pending === '' && this.takeMark('.reimport')) {
+    const action = this.launchAction;
+    if (st.installed && st.pending === '' && (this.takeMark('.reimport') || action === 'reimport')) {
+      this.launchAction = '';
       this.replacing = true;
       this.showImport('选择新的资源包，存档不受影响');
     } else if (st.installed && st.pending === '') {
@@ -99,9 +114,139 @@ struct Index {
     } else {
       this.showImport('需要导入资源包才能开始游戏');
     }
+    // 导出 / 导入存档：等页面出来再弹选择器
+    if (this.launchAction !== '') {
+      setTimeout(() => this.onLaunchAction(), 800);
+    }
+  }
+
+  onPageHide(): void {
+    refreshForms(this.filesDir);
+  }
+
+  // 返回手势。返回 true = 已经处理
+  onBackPress(): boolean {
+    if (this.phase === 'game' && pal.back()) {
+      return true;
+    }
+    if (this.phase === 'import' && this.replacing) {
+      this.enterGame();
+      return true;
+    }
+    const now = Date.now();
+    if (now - this.lastBack < 2000) {
+      return false;
+    }
+    this.lastBack = now;
+    this.toast('再滑一次退出游戏');
+    return true;
+  }
+
+  private toast(text: string): void {
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: text, duration: 2000 });
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'toast: %{public}s', JSON.stringify(e));
+    }
+  }
+
+  // 应用已经开着时从图标菜单、卡片点进来的也走这里
+  onLaunchAction(): void {
+    const action = this.launchAction;
+    if (action === '' || this.phase === 'check') {
+      return;
+    }
+    this.launchAction = '';
+    if (action === 'export') {
+      this.exportSaves();
+    } else if (action === 'import') {
+      this.importSaves();
+    } else if (action === 'reimport' && this.phase === 'game') {
+      this.askReimport();
+    }
+  }
+
+  private async exportSaves(): Promise<void> {
+    if (this.transferring) {
+      return;
+    }
+    this.transferring = true;
+    const ctx = getContext(this) as common.UIAbilityContext;
+    try {
+      const zip = await packSaves(this.filesDir, ctx.cacheDir);
+      if (zip === '') {
+        this.toast('还没有存档');
+        return;
+      }
+      const opts = new picker.DocumentSaveOptions();
+      opts.newFileNames = [zip.substring(zip.lastIndexOf('/') + 1)];
+      const uris = await new picker.DocumentViewPicker(ctx).save(opts);
+      if (uris.length > 0) {
+        copyToUri(zip, uris[0]);
+        this.toast('存档已导出');
+      }
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, 'export saves: %{public}s', JSON.stringify(e));
+      this.toast('导出没有成功，请换个位置再试');
+    } finally {
+      this.transferring = false;
+    }
+  }
+
+  private async importSaves(): Promise<void> {
+    if (this.transferring) {
+      return;
+    }
+    this.transferring = true;
+    const ctx = getContext(this) as common.UIAbilityContext;
+    try {
+      const opts = new picker.DocumentSelectOptions();
+      opts.maxSelectNumber = 1;
+      opts.fileSuffixFilters = ['仙剑98存档(.zip .rpg)|.zip,.rpg'];
+      const uris = await new picker.DocumentViewPicker(ctx).select(opts);
+      if (uris.length === 0) {
+        return;
+      }
+      const saves = await readImport(uris[0], ctx.cacheDir);
+      if (saves.length === 0) {
+        this.toast('这个文件里没有仙剑98的存档');
+        return;
+      }
+      this.confirmImport(saves);
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, 'import saves: %{public}s', JSON.stringify(e));
+      this.toast('这个文件打不开，请重新选择');
+    } finally {
+      this.transferring = false;
+    }
+  }
+
+  private confirmImport(saves: SaveSlot[]): void {
+    const names = saves.map((s: SaveSlot) => s.slot).sort().map((n: number) => slotName(n)).join('、');
+    this.getUIContext().showAlertDialog({
+      title: '导入存档',
+      message: `文件里有${names}，会换掉这台设备上同一格的存档。\n现有存档会先自动备份。`,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: {
+        value: '导入',
+        action: () => {
+          try {
+            applyImport(this.filesDir, saves);
+            refreshForms(this.filesDir);
+            this.toast(this.phase === 'game' ? '导入好了，在游戏里读取进度就能接着玩' : '导入好了');
+          } catch (e) {
+            hilog.error(DOMAIN, TAG, 'apply import: %{public}s', JSON.stringify(e));
+            this.toast('导入没有成功，原来的存档没有变');
+          }
+        }
+      }
+    });
   }
 
   aboutToDisappear(): void {
+    this.safeArea?.stop();
     this.stopTimers();
     if (this.askTimer >= 0) {
       clearInterval(this.askTimer);
@@ -137,9 +282,12 @@ struct Index {
 
   // 引擎菜单里选了「更换资源包」（ohos_util.c UTIL_RequestPackReimport）
   private checkReimportAsk(): void {
-    if (!this.takeMark('.reimport_ask')) {
-      return;
+    if (this.takeMark('.reimport_ask')) {
+      this.askReimport();
     }
+  }
+
+  private askReimport(): void {
     this.getUIContext().showAlertDialog({
       title: '更换资源包',
       message: '游戏会重新启动，然后选择新的资源包。\n没存档的进度会丢失，已有的存档不受影响。',
@@ -164,6 +312,10 @@ struct Index {
   private setupWindow(ctx: common.UIAbilityContext, game: boolean): void {
     window.getLastWindow(ctx).then((w: window.Window) => {
       w.setWindowKeepScreenOn(true);
+      if (this.safeArea === undefined) {
+        this.safeArea = new SafeArea(w, (info: SafeAreaInfo) => this.onSafeArea(w, info));
+        this.safeArea.start();
+      }
       if (deviceInfo.deviceType === '2in1') {
         if (game) {
           w.maximize().catch(() => {});
@@ -173,6 +325,23 @@ struct Index {
         w.setWindowSystemBarEnable([]);
       }
     }).catch(() => {});
+  }
+
+  private onSafeArea(w: window.Window, info: SafeAreaInfo): void {
+    this.insetLeft = info.left / info.density;
+    this.insetRight = info.right / info.density;
+    this.insetBottom = info.bottom / info.density;
+    let small = false;
+    try {
+      const s = w.getWindowStatus();
+      small = deviceInfo.deviceType !== '2in1' &&
+        (s === window.WindowStatusType.FLOATING || s === window.WindowStatusType.SPLIT_SCREEN);
+    } catch (e) {
+      small = false;
+    }
+    this.gameTop = small ? info.top / info.density : 0;
+    hilog.info(DOMAIN, TAG, 'window %{public}dx%{public}d insets %{public}d %{public}d %{public}d %{public}d small=%{public}s',
+      info.width, info.height, info.left, info.top, info.right, info.bottom, String(small));
   }
 
   private showImport(msg: string): void {
@@ -287,6 +456,18 @@ struct Index {
     this.stopTimers();
     this.setupWindow(getContext(this) as common.UIAbilityContext, true);
     this.takeMark('.reimport_ask');
+    if (this.launchAction === 'continue') {
+      // 引擎启动时看到这个记号就直接读最近的存档（ohos_util.c UTIL_Platform_Startup）
+      this.launchAction = '';
+      try {
+        fs.closeSync(fs.openSync(`${this.filesDir}/.continue`, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE));
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'continue mark: %{public}s', JSON.stringify(e));
+      }
+    }
+    if (this.askTimer >= 0) {
+      clearInterval(this.askTimer);
+    }
     this.askTimer = setInterval(() => this.checkReimportAsk(), 500);
     this.phase = 'game';
   }
@@ -384,11 +565,12 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        .padding({ bottom: 36 })
+        .padding({ left: this.insetLeft, right: this.insetRight, bottom: Math.max(36, this.insetBottom + 8) })
       }
     }
     .width('100%')
     .height('100%')
+    .padding({ top: this.gameTop })
     .backgroundColor(Color.Black)
     // Esc 在游戏里是菜单 / 返回：照常交给引擎，但告诉系统已经处理，不然电脑上系统会顺手把全屏退成小窗
     .onKeyEventDispatch((e: KeyEvent): boolean => {

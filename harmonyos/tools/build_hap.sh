@@ -33,6 +33,7 @@ sed -i -e 's|^set(PAL_ROOT .*|set(PAL_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../
 app="$stage/AppScope/app.json5"
 sed -i -e "s/\"bundleName\": *\"[^\"]*\"/\"bundleName\": \"$bundle\"/" "$app"
 grep -q "\"bundleName\": \"$bundle\"" "$app"
+sed -i -e "s/\"bundleName\": *\"[^\"]*\"/\"bundleName\": \"$bundle\"/" "$stage/entry/src/main/resources/base/profile/shortcuts_config.json"
 if [ -n "${VERSION_CODE:-}" ]; then
   [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || { echo "VERSION_CODE must be a number" >&2; exit 2; }
   sed -i -e "s/\"versionCode\": *[0-9]*/\"versionCode\": $VERSION_CODE/" "$app"

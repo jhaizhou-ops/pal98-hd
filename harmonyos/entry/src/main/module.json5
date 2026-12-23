@@ -9,7 +9,7 @@
     "deliveryWithInstall": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
-    "requestPermissions": [],
+    "requestPermissions": [{ "name": "ohos.permission.VIBRATE" }],
     "abilities": [
       {
         "name": "EntryAbility",
@@ -19,8 +19,12 @@
         "label": "$string:EntryAbility_label",
         "startWindowIcon": "$media:startIcon",
         "startWindowBackground": "$color:start_window_background",
-        // Landscape only, either way up (the iOS / Android ports do the same).
-        "orientation": "auto_rotation_landscape",
+        "startWindow": "$profile:start_window",
+        // Landscape only, either way up (the iOS / Android ports do the same); follows the system rotation lock.
+        "orientation": "auto_rotation_landscape_restricted",
+        "preferMultiWindowOrientation": "landscape",
+        // Icon long-press menu. build_hap.sh writes the real bundle name into it.
+        "metadata": [{ "name": "ohos.ability.shortcuts", "resource": "$profile:shortcuts_config" }],
         // PC / tablet free windows: keep a usable landscape size.
         "minWindowWidth": 960,
         "minWindowHeight": 540,
@@ -28,6 +32,24 @@
         "skills": [
           { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] }
         ]
+      }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "GameForm",
+        "srcEntry": "./ets/form/GameForm.ets",
+        "label": "$string:card_name",
+        "description": "$string:card_desc",
+        "type": "form",
+        "metadata": [{ "name": "ohos.extension.form", "resource": "$profile:form_config" }]
+      },
+      {
+        // Phone clone / system backup: saves only (profile/backup_config.json).
+        "name": "SaveBackup",
+        "srcEntry": "./ets/saves/SaveBackup.ets",
+        "type": "backup",
+        "exported": false,
+        "metadata": [{ "name": "ohos.extension.backup", "resource": "$profile:backup_config" }]
       }
     ]
   }

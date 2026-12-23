@@ -787,6 +787,17 @@ PAL_SaveGame_Common(
 	s->dwCash = ((s->dwCash >> 16) | (s->dwCash << 16));
 #endif
 
+	i = PAL_MKFGetChunkSize(0, gpGlobals->f.fpSSS);
+	i += size - sizeof(EVENTOBJECT) * MAX_EVENT_OBJECTS;
+
+#if defined(PAL_SAVE_ATOMIC) && PAL_SAVE_ATOMIC
+	//
+	// 先写临时文件，写完整了再换掉旧存档：写到一半被系统关掉、空间不够，旧存档还在
+	//
+	UTIL_WriteFileAtomic(PAL_va(1, "%d.rpg", iSaveSlot), s, i);
+	return;
+#endif
+
 	//
 	// Try writing to file
 	//
@@ -794,9 +805,6 @@ PAL_SaveGame_Common(
 	{
 		return;
 	}
-
-	i = PAL_MKFGetChunkSize(0, gpGlobals->f.fpSSS);
-	i += size - sizeof(EVENTOBJECT) * MAX_EVENT_OBJECTS;
 
 	fwrite(s, i, 1, fp);
 	fclose(fp);
@@ -885,6 +893,9 @@ PAL_SaveGame(
 		PAL_SaveGame_WIN(iSaveSlot, wSavedTimes);
 	else
 		PAL_SaveGame_DOS(iSaveSlot, wSavedTimes);
+#if defined(PAL_HAS_SAVE_HOOK) && PAL_HAS_SAVE_HOOK
+	UTIL_GameSaved(iSaveSlot);
+#endif
 }
 
 VOID
@@ -944,6 +955,7 @@ PAL_InitGameData(
       //
       // Cannot load the saved game file. Load the defaults.
       //
+      iSaveSlot = 0;
       PAL_LoadDefaultGame();
    }
 
@@ -953,6 +965,9 @@ PAL_InitGameData(
    memset(gpGlobals->rgPlayerStatus, 0, sizeof(gpGlobals->rgPlayerStatus));
 
    PAL_UpdateEquipments();
+#if defined(PAL_HAS_SAVE_HOOK) && PAL_HAS_SAVE_HOOK
+   if (iSaveSlot != 0) UTIL_GameSaved(iSaveSlot);      // 以前版本存的档还没有摘要，读档时补上
+#endif
 }
 
 INT

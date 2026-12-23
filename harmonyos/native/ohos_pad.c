@@ -149,6 +149,20 @@ UTIL_OHOSPadKey(
    }
 }
 
+__attribute__((visibility("default"))) int
+UTIL_OHOSBack(
+   void
+)
+/*++
+  系统的返回手势（Index.ets onBackPress）：已经进了游戏就当作按了一下「菜单 / 返回」键，返回 1；还在片头、主菜单返回 0。
+--*/
+{
+   if (gpGlobals == NULL || !gpGlobals->fInMainGame) return 0;
+   Pad_Change(&g_iKeys, kPadB, 1);
+   Pad_Change(&g_iKeys, kPadB, 0);
+   return 1;
+}
+
 VOID
 UTIL_OHOSPadInit(
    VOID

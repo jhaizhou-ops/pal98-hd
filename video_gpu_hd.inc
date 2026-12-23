@@ -2781,6 +2781,34 @@ VIDEO_HDUI_FaceRLE(
 }
 
 BOOL
+VIDEO_HDUI_FacePath(
+   LPCBITMAPRLE lpBitmapRLE,
+   char        *pszOut,
+   size_t       cb
+)
+/*++
+  高清头像在美术包里的文件（ui/face/<键>.png 或 .webp），给桌面卡片用。没有返回 FALSE。
+--*/
+{
+   static const char *rgExt[] = { "png", "webp" };
+   const BYTE *pRLE = lpBitmapRLE;
+   int         rw, rh, i;
+   Uint64      key;
+   if (gHD.szArt[0] == '\0' || pRLE == NULL) return FALSE;
+   rw = PAL_RLEGetWidth(lpBitmapRLE);
+   rh = PAL_RLEGetHeight(lpBitmapRLE);
+   if (rw <= 0 || rh <= 0) return FALSE;
+   if (pRLE[0] == 0x02 && pRLE[1] == 0x00 && pRLE[2] == 0x00 && pRLE[3] == 0x00) pRLE += 4;
+   key = VIDEO_GPU_HDHash(pRLE, VIDEO_GPU_HDRLELength(pRLE, rw, rh));
+   for (i = 0; i < 2; i++)
+   {
+      SDL_snprintf(pszOut, cb, "%s/ui/face/%016llx.%s", gHD.szArt, (unsigned long long)key, rgExt[i]);
+      if (SDL_GetPathInfo(pszOut, NULL)) return TRUE;
+   }
+   return FALSE;
+}
+
+BOOL
 VIDEO_HDUI_ImageRLE(
    LPCBITMAPRLE lpBitmapRLE,
    int          x,

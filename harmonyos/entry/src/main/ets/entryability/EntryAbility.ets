@@ -23,6 +23,19 @@ export default class EntryAbility extends UIAbility {
     } catch (e) {
         hilog.info(DOMAIN, 'SDL/STARTUP', '%{public}s', 'Exception thrown! App will not start.');
     }
+    this.takeShortcut(want);
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.takeShortcut(want);
+  }
+
+  // 图标长按菜单、桌面卡片：参数 shortcut = continue / export / import / reimport，页面（Index.ets）看到后去做
+  private takeShortcut(want: Want): void {
+    const action = want.parameters?.['shortcut'];
+    if (typeof action === 'string' && action !== '') {
+      AppStorage.setOrCreate('launchAction', action);
+    }
   }
 }
 

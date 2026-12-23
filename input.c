@@ -28,6 +28,7 @@
 volatile PALINPUTSTATE   g_InputState;
 #if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
 static volatile BOOL     g_fResumed = FALSE;      // 刚从后台回来，还没重画
+static volatile BOOL     g_fWindowChanged = FALSE;   // 窗口大小刚变过
 #endif
 #if PAL_HAS_JOYSTICKS
 static SDL_Joystick     *g_pJoy = NULL;
@@ -1687,6 +1688,9 @@ PAL_EventFilter(
 # if SDL_VERSION_ATLEAST(3,0,0)
    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
        VIDEO_Resize(lpEvent->window.data1, lpEvent->window.data2);
+#if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
+       g_fWindowChanged = TRUE;
+#endif
        break;
 #else
    case SDL_WINDOWEVENT:
@@ -1867,12 +1871,12 @@ PAL_PollEvent(
 
 #if defined(PAL_APP_EVENTS_OFF_THREAD) && PAL_APP_EVENTS_OFF_THREAD
 static VOID
-PAL_AppResumed(
+PAL_ReleaseInput(
    VOID
 )
 /*++
-  从后台回来（游戏线程上调用）：按键、手柄、鼠标、手指全当没按着——切走时按着的，松开事件多半收不到，
-  不清的话主角会自己一直走，或者触屏以为还有一根手指按着、怎么点都不对。然后重画一帧。
+  按键、手柄、鼠标、手指全当没按着：从后台回来，或者窗口大小变了（转屏、折叠、小窗），松开事件多半收不到，
+  不清的话主角会自己一直走，或者触屏以为还有一根手指按着、怎么点都不对。
 --*/
 {
    SDL_ResetKeyboard();
@@ -1893,7 +1897,6 @@ PAL_AppResumed(
    g_InputState.fSteer = FALSE;
 #endif
    g_InputState.dir = kDirUnknown;
-   VIDEO_UpdateScreen(NULL);
 }
 #endif
 
@@ -1935,6 +1938,9 @@ PAL_ProcessEvent(
          while (PAL_PollEvent(NULL));
       }
       SDL_ResumeAudioDevice(gAudioDevice.id);
+#if defined(PAL_AUDIO_WATCHDOG) && PAL_AUDIO_WATCHDOG
+      AUDIO_Watchdog(TRUE);
+#endif
    }
 #endif
    while (g_bAppInBackground)
@@ -1946,8 +1952,17 @@ PAL_ProcessEvent(
    if (g_fResumed)
    {
       g_fResumed = FALSE;
-      PAL_AppResumed();
+      PAL_ReleaseInput();
+      VIDEO_UpdateScreen(NULL);
    }
+   if (g_fWindowChanged)
+   {
+      g_fWindowChanged = FALSE;
+      PAL_ReleaseInput();
+   }
+#endif
+#if defined(PAL_AUDIO_WATCHDOG) && PAL_AUDIO_WATCHDOG
+   AUDIO_Watchdog(FALSE);
 #endif
 
 #if defined(PAL_OHOS_PAD) && PAL_OHOS_PAD

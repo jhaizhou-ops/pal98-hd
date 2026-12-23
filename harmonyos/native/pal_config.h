@@ -52,6 +52,10 @@ const char *UTIL_HDArtPath(void);
 # define PAL_CLICK_MOVE        1                   // 点地面自动寻路走过去，点人物 / 物品走到跟前调查（play.c PAL_ClickMove）
 # define PAL_HD_DOF_DEFAULT    0                   // 「远近虚化」（景深）默认关：大屏上走路时虚实一直变，看着晕
 # define PAL_HAS_PACK_REIMPORT 1                   // 「画面设置」里有「更换资源包」
+# define PAL_SAVE_ATOMIC       1                   // 存档先写临时文件，写完整了再换掉旧的
+# define PAL_HAS_SAVE_HOOK     1                   // 存档、读档后写一份摘要，给桌面卡片用（ohos_util.c UTIL_GameSaved）
+# define PAL_HAS_HAPTIC        1                   // 战斗命中、受伤、大招分三档震动；「画面设置」里能关
+# define PAL_AUDIO_WATCHDOG    1                   // 来电、闹钟停掉声音后自己恢复（SDL 的鸿蒙后端没处理）
 # define PAL_DEFAULT_WINDOW_WIDTH   320
 # define PAL_DEFAULT_WINDOW_HEIGHT  200
 # define PAL_DEFAULT_TEXTURE_WIDTH   1280
@@ -106,6 +110,47 @@ UTIL_OHOSNoteTouch(
 VOID
 UTIL_RequestPackReimport(
    VOID
+);
+
+//
+// 存档：先写 <名>.tmp，完整落盘再改名。成功返回 TRUE。
+//
+BOOL
+UTIL_WriteFileAtomic(
+   const char *pszName,
+   const void *lpData,
+   size_t      cb
+);
+
+//
+// 存了档 / 读了档：写 card_<n>.json（队伍、等级、体力、真气、金钱、领队头像），桌面卡片只读它。
+//
+VOID
+UTIL_GameSaved(
+   int         iSaveSlot
+);
+
+//
+// 震动：1 轻（打中敌人），2 中（我方受伤），3 重（重伤、大招震屏）。没有马达或玩家关掉时什么也不做。
+//
+VOID
+UTIL_Haptic(
+   int         iLevel
+);
+
+BOOL
+UTIL_HasHaptic(
+   VOID
+);
+
+BOOL
+UTIL_HapticOn(
+   VOID
+);
+
+VOID
+UTIL_SetHaptic(
+   BOOL        fOn
 );
 
 PAL_C_LINKAGE_END

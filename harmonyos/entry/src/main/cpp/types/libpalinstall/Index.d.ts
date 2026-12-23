@@ -15,4 +15,5 @@ export const status: (filesDir: string) => PakStatus;
 export const installFd: (fd: number, filesDir: string) => boolean;
 export const installPath: (path: string, filesDir: string) => boolean;
 export const padKey: (keyCode: number, down: boolean) => void;
+export const back: () => boolean;
 export const progress: () => PakProgress;

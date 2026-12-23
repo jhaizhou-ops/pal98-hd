@@ -1893,6 +1893,9 @@ VIDEO_ShakeScreen(
 
 --*/
 {
+#if defined(PAL_HAS_HAPTIC) && PAL_HAS_HAPTIC
+   if (wShakeTime > 0 && wShakeLevel > 0 && g_wShakeTime == 0) UTIL_Haptic(3);      // 画面震，手机也震（大招、剧情里的地动山摇）
+#endif
    g_wShakeTime = wShakeTime;
    g_wShakeLevel = wShakeLevel;
 }

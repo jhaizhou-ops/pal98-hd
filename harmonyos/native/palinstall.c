@@ -1113,6 +1113,19 @@ static napi_value N_padKey(napi_env env, napi_callback_info info)
     return NULL;
 }
 
+// back() → true：返回手势已经交给引擎（ohos_pad.c UTIL_OHOSBack）
+static napi_value N_back(napi_env env, napi_callback_info info)
+{
+    static int (*fn)(void) = NULL;
+    napi_value out;
+    if (fn == NULL) {
+        void *lib = dlopen("libmain.so", RTLD_NOW | RTLD_NOLOAD);
+        if (lib != NULL) fn = (int (*)(void))dlsym(lib, "UTIL_OHOSBack");
+    }
+    napi_get_boolean(env, fn != NULL && fn() != 0, &out);
+    return out;
+}
+
 static napi_value N_status(napi_env env, napi_callback_info info)
 {
     size_t argc = 1;
@@ -1211,6 +1224,7 @@ static napi_value Init(napi_env env, napi_value exports)
         { "installFd", NULL, N_installFd, NULL, NULL, NULL, napi_default, NULL },
         { "installPath", NULL, N_installPath, NULL, NULL, NULL, napi_default, NULL },
         { "padKey", NULL, N_padKey, NULL, NULL, NULL, napi_default, NULL },
+        { "back", NULL, N_back, NULL, NULL, NULL, napi_default, NULL },
         { "progress", NULL, N_progress, NULL, NULL, NULL, napi_default, NULL },
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

@@ -1,7 +1,13 @@
 {
   "string": [
-    { "name": "module_desc", "value": "仙剑奇侠传98 柔情版 · 高清重制" },
-    { "name": "EntryAbility_desc", "value": "仙剑奇侠传98 柔情版 · 高清重制" },
-    { "name": "EntryAbility_label", "value": "仙剑奇侠传98" }
+    {"name": "module_desc", "value": "仙剑奇侠传98 柔情版 · 高清重制"},
+    {"name": "EntryAbility_desc", "value": "仙剑奇侠传98 柔情版 · 高清重制"},
+    {"name": "EntryAbility_label", "value": "仙剑奇侠传98"},
+    {"name": "shortcut_continue", "value": "继续游戏"},
+    {"name": "shortcut_export", "value": "导出存档"},
+    {"name": "shortcut_import", "value": "导入存档"},
+    {"name": "shortcut_reimport", "value": "更换资源包"},
+    {"name": "card_name", "value": "仙途进度"},
+    {"name": "card_desc", "value": "看看走到哪了，点一下接着玩"}
   ]
 }

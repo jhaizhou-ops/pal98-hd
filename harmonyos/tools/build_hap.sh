@@ -26,6 +26,8 @@ export DEVECO_SDK_HOME="$D/sdk" JAVA_HOME="$D/jbr" PATH="$D/tools/node:$D/tools/
 stage="$here/build/stage"
 mkdir -p "$stage"
 # Keep the stage's native build cache between runs (.cxx / build): only sync the sources.
+# Drop the copied sources first, or files deleted from the repository would stay in the stage.
+rm -rf "${stage:?}/entry/src"
 ( cd "$here" && tar --exclude='./build' --exclude='./entry/build' --exclude='./entry/.cxx' --exclude='./.hvigor' \
     --exclude='./oh_modules' --exclude='./entry/oh_modules' -cf - . ) | ( cd "$stage" && tar -xf - )
 # The stage is one level deeper than harmonyos/: point the native build back at the repository.
@@ -33,6 +35,7 @@ sed -i -e 's|^set(PAL_ROOT .*|set(PAL_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../
 app="$stage/AppScope/app.json5"
 sed -i -e "s/\"bundleName\": *\"[^\"]*\"/\"bundleName\": \"$bundle\"/" "$app"
 grep -q "\"bundleName\": \"$bundle\"" "$app"
+sed -i -e "s/\"bundleName\": *\"[^\"]*\"/\"bundleName\": \"$bundle\"/" "$stage/entry/src/main/resources/base/profile/shortcuts_config.json"
 if [ -n "${VERSION_CODE:-}" ]; then
   [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || { echo "VERSION_CODE must be a number" >&2; exit 2; }
   sed -i -e "s/\"versionCode\": *[0-9]*/\"versionCode\": $VERSION_CODE/" "$app"

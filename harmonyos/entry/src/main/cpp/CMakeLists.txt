@@ -55,7 +55,7 @@ target_include_directories(main PRIVATE
 target_compile_definitions(main PRIVATE USE_SDL3=1 PAL_HAS_PLATFORM_SPECIFIC_UTILS HAVE_CONFIG_H _GNU_SOURCE)
 target_compile_options(main PRIVATE -O2 -fno-strict-aliasing -Wno-everything
     $<$<COMPILE_LANGUAGE:C>:-std=gnu11> $<$<COMPILE_LANGUAGE:CXX>:-std=c++11>)
-target_link_libraries(main PRIVATE SDL3::SDL3 webp libhilog_ndk.z.so libdeviceinfo_ndk.z.so m)
+target_link_libraries(main PRIVATE SDL3::SDL3 webp libhilog_ndk.z.so libohvibrator.z.so libdeviceinfo_ndk.z.so m)
 
 # ---- installer: libpalinstall.so ------------------------------------------------------------------------------
 add_library(palinstall SHARED ${OHOS_NATIVE}/palinstall.c)

@@ -78,6 +78,7 @@
 #define FXMENU_LABEL_STRONG                0x7F06   // 「强」
 #define SYSMENU_LABEL_REIMPORT             0x7F07   // 「更换资源包」（PAL_HAS_PACK_REIMPORT 的平台）
 #define SYSMENU_LABEL_DOF                  0x7F08   // 「远近虚化」（景深）
+#define SYSMENU_LABEL_HAPTIC               0x7F09   // 「震动」（PAL_HAS_HAPTIC 的平台）
 #define SYSMENU_LABEL_CHEAT                0x7F10   // 「金手指」（2026-12-12）
 #define CHEAT_LABEL_INVINCIBLE             0x7F11   // 「无敌」
 #define CHEAT_LABEL_ONEHIT                 0x7F12   // 「一击必杀」

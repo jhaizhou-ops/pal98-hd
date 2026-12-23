@@ -77,6 +77,11 @@ AUDIO_OpenDevice(
    VOID
 );
 
+VOID
+AUDIO_Watchdog(
+   BOOL       fReset
+);
+
 BOOL
 AUDIO_CD_Available(
    VOID

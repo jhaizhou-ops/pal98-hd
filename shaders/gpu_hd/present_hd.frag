@@ -162,6 +162,27 @@ vec3 lit(vec3 albedo, vec4 hd, ivec2 pos)
     return albedo * light;
 }
 
+// P 周围 R 像素以内，lit() 的光最多能有多亮（只会估高，不会估低）。辉光只要亮过 0.72 的点，
+// 底色乘上它还不够亮的点不用细算，结果和全算一样
+vec3 litMax(vec2 P, float R)
+{
+    vec3 m = max(u_ambient.rgb, 0.0) + max(u_ambient.a, 0.0);
+    for (int i = 0; i < 8; i++)
+    {
+        if (i >= u_nlights) break;
+        float att = clamp(1.0 - (length(u_lightPos[i].xy - P) - R) / u_lightPos[i].w, 0.0, 1.0);
+        m += max(u_lightCol[i].rgb, 0.0) * (1.0 + abs(u_lightCol[i].a)) * att * att;
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        if (float(i) >= u_counts.y) break;
+        vec2 O = u_patchO[i].xy, U = u_patchUV[i].xy, V = u_patchUV[i].zw;
+        vec2 lo = O + min(U, 0.0) + min(V, 0.0) - R, hi = O + max(U, 0.0) + max(V, 0.0) + R;
+        if (all(greaterThanEqual(P, lo)) && all(lessThanEqual(P, hi))) m += max(u_patchC[i].rgb, 0.0);
+    }
+    return m;
+}
+
 void main()
 {
     ivec2 spos = ivec2(gl_FragCoord.xy);   // 屏幕上的位置：高清界面层按它取，不跟着震
@@ -247,13 +268,15 @@ void main()
         if (u_focus.z > 0.0)
         {
             vec3 bl = vec3(0.0);
+            vec3 most = litMax(vec2(pos), 41.0);
             for (int k = 0; k < 16; k++)
             {
+                if (all(lessThan(most, vec3(0.719)))) break;
                 float ang = float(k) * 0.3927;
                 float rad = (k % 2 == 0) ? 18.0 : 40.0;
                 ivec2 q = pos + ivec2(vec2(cos(ang), sin(ang)) * rad);
                 vec4 h2 = texelFetch(u_hd, q, 0);
-                if (h2.a > 0.7) bl += max(lit(h2.rgb, h2, q) - 0.72, 0.0);
+                if (h2.a > 0.7 && any(greaterThan(h2.rgb * most, vec3(0.719)))) bl += max(lit(h2.rgb, h2, q) - 0.72, 0.0);
             }
             c += bl / 16.0 * u_focus.z;
         }

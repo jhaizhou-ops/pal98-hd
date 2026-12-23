@@ -640,6 +640,9 @@ PAL_BattleDisplayStatChange(
          // Show the number of damage
          //
          sDamage = g_Battle.rgEnemy[i].e.wHealth - g_Battle.rgEnemy[i].wPrevHP;
+#if defined(PAL_HAS_HAPTIC) && PAL_HAS_HAPTIC
+         if (sDamage < 0) UTIL_Haptic(1);
+#endif
 
          x = PAL_X(g_Battle.rgEnemy[i].pos) - 9;
          y = PAL_Y(g_Battle.rgEnemy[i].pos) - 115;
@@ -670,6 +673,11 @@ PAL_BattleDisplayStatChange(
       {
          sDamage =
             gpGlobals->g.PlayerRoles.rgwHP[wPlayerRole] - g_Battle.rgPlayer[i].wPrevHP;
+#if defined(PAL_HAS_HAPTIC) && PAL_HAS_HAPTIC
+         if (sDamage < 0)      // 一下掉了三成以上的体力，或者倒下了：重一点
+            UTIL_Haptic((-sDamage * 10 >= gpGlobals->g.PlayerRoles.rgwMaxHP[wPlayerRole] * 3 ||
+               gpGlobals->g.PlayerRoles.rgwHP[wPlayerRole] == 0) ? 3 : 2);
+#endif
 
          x = PAL_X(g_Battle.rgPlayer[i].pos) - 9;
          y = PAL_Y(g_Battle.rgPlayer[i].pos) - 75;

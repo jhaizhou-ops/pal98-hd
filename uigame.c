@@ -402,18 +402,28 @@ PAL_DisplaySettingsMenu(
    LPBOX           lpBox;
    WORD            wReturnValue;
 #if defined(PAL_HAS_PACK_REIMPORT) && PAL_HAS_PACK_REIMPORT
-   const int       nItems = 5;
+   int             nItems = 5;
 #else
-   const int       nItems = 4;
+   int             nItems = 4;
 #endif
-   const SDL_Rect  rect = {120, 72, 130, 106};
-   MENUITEM        rgMenuItem[5] = {
+   const SDL_Rect  rect = {120, 72, 130, 124};
+   MENUITEM        rgMenuItem[6] = {
       { 1,   SYSMENU_LABEL_HDVIEW,   TRUE,   PAL_XY(133, 84) },
       { 2,   SYSMENU_LABEL_CRT,      TRUE,   PAL_XY(133, 102) },
       { 3,   SYSMENU_LABEL_FX,       TRUE,   PAL_XY(133, 120) },
       { 5,   SYSMENU_LABEL_DOF,      TRUE,   PAL_XY(133, 138) },
       { 4,   SYSMENU_LABEL_REIMPORT, TRUE,   PAL_XY(133, 156) },
    };
+#if defined(PAL_HAS_HAPTIC) && PAL_HAS_HAPTIC
+   if (UTIL_HasHaptic())
+   {
+      rgMenuItem[nItems].wValue = 6;
+      rgMenuItem[nItems].wNumWord = SYSMENU_LABEL_HAPTIC;
+      rgMenuItem[nItems].fEnabled = TRUE;
+      rgMenuItem[nItems].pos = PAL_XY(133, 84 + 18 * nItems);
+      nItems++;
+   }
+#endif
 
    lpBox = PAL_CreateBox(PAL_XY(120, 72), nItems - 1, PAL_MenuTextMaxWidth(rgMenuItem, nItems) - 1, 0, TRUE);
    wReturnValue = PAL_ReadMenu(NULL, rgMenuItem, nItems, 0, MENUITEM_COLOR);
@@ -444,6 +454,12 @@ PAL_DisplaySettingsMenu(
    case 5:
       VIDEO_HD_SetDOF(PAL_SwitchMenu(VIDEO_HD_DOF()));
       break;
+
+#if defined(PAL_HAS_HAPTIC) && PAL_HAS_HAPTIC
+   case 6:
+      UTIL_SetHaptic(PAL_SwitchMenu(UTIL_HapticOn()));
+      break;
+#endif
 
 #if defined(PAL_HAS_PACK_REIMPORT) && PAL_HAS_PACK_REIMPORT
    case 4:

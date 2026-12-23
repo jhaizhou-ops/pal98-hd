@@ -1,0 +1,64 @@
+{
+  "shortcuts": [
+    {
+      "shortcutId": "continue",
+      "label": "$string:shortcut_continue",
+      "icon": "$media:shortcut_continue",
+      "wants": [
+        {
+          "bundleName": "com.jhz.pal98hd",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcut": "continue"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "export",
+      "label": "$string:shortcut_export",
+      "icon": "$media:shortcut_export",
+      "wants": [
+        {
+          "bundleName": "com.jhz.pal98hd",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcut": "export"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "import",
+      "label": "$string:shortcut_import",
+      "icon": "$media:shortcut_import",
+      "wants": [
+        {
+          "bundleName": "com.jhz.pal98hd",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcut": "import"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "reimport",
+      "label": "$string:shortcut_reimport",
+      "icon": "$media:shortcut_pack",
+      "wants": [
+        {
+          "bundleName": "com.jhz.pal98hd",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcut": "reimport"
+          }
+        }
+      ]
+    }
+  ]
+}

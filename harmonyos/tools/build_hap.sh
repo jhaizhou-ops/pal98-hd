@@ -26,6 +26,8 @@ export DEVECO_SDK_HOME="$D/sdk" JAVA_HOME="$D/jbr" PATH="$D/tools/node:$D/tools/
 stage="$here/build/stage"
 mkdir -p "$stage"
 # Keep the stage's native build cache between runs (.cxx / build): only sync the sources.
+# Drop the copied sources first, or files deleted from the repository would stay in the stage.
+rm -rf "${stage:?}/entry/src"
 ( cd "$here" && tar --exclude='./build' --exclude='./entry/build' --exclude='./entry/.cxx' --exclude='./.hvigor' \
     --exclude='./oh_modules' --exclude='./entry/oh_modules' -cf - . ) | ( cd "$stage" && tar -xf - )
 # The stage is one level deeper than harmonyos/: point the native build back at the repository.

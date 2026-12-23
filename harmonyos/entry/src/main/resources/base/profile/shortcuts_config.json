@@ -48,7 +48,7 @@
     {
       "shortcutId": "reimport",
       "label": "$string:shortcut_reimport",
-      "icon": "$media:shortcut_reimport",
+      "icon": "$media:shortcut_pack",
       "wants": [
         {
           "bundleName": "com.jhz.pal98hd",

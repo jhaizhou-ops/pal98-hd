@@ -33,6 +33,9 @@
 #  define PAL_HAS_SDLCD         1
 # endif
 
+# ifdef PAL_PAK_MOVIES
+#  define PAL_HD_ART_PREFIX SDL_getenv("PAL_DIRECT_PAK")
+# endif
 # define PAL_PREFIX            "./"
 # define PAL_SAVE_PREFIX       "./"
 

@@ -89,6 +89,10 @@ For build environment inspiration, you can review our [CI scripts](https://www.g
 
 Run `cd unix && make`. Ensure SDL 2.0 development files are installed. The executable `sdlpal` will be generated in the current directory. By default, it uses FLTK for the launch GUI; to disable this, define `PAL_NO_LAUNCH_UI` in the `Makefile`.
 
+### Linux handhelds (PortMaster)
+
+See [PortMaster installation, data layout and build instructions](../unix/portmaster/README.md) for the optional SDL3 / OpenGL ES 3.0 build.
+
 ### macOS
 
 Open `Pal.xcodeproj` with Xcode and build. Ensure the SDL framework is installed in `/Library/Frameworks`.

@@ -20,6 +20,9 @@
 //
 
 #include "main.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/handheld.h"
+#endif
 #include <math.h>
 #if defined(PAL_OHOS_PAD) && PAL_OHOS_PAD
 #include "ohos_pad.h"
@@ -28,6 +31,12 @@
 volatile PALINPUTSTATE   g_InputState;
 #if PAL_HAS_JOYSTICKS
 static SDL_Joystick     *g_pJoy = NULL;
+#ifdef PAL_UNIX_GLES
+static SDL_Gamepad *gamepad;
+static unsigned exitHeld;
+static int padMask;
+static void PAL_SetPadMask(int mask);
+#endif
 #endif
 
 #if !SDL_VERSION_ATLEAST(2,0,0)
@@ -222,6 +231,16 @@ PAL_DetectJoystick(
 --*/
 {
 #if SDL_VERSION_ATLEAST(3,0,0)
+#ifdef PAL_UNIX_GLES
+    if (g_pJoy && SDL_JoystickConnected(g_pJoy)) return;
+    if (gamepad) SDL_CloseGamepad(gamepad);
+    if (g_pJoy) SDL_CloseJoystick(g_pJoy);
+    gamepad = NULL;
+    g_pJoy = NULL;
+    exitHeld = 0;
+    PAL_SetPadMask(0);
+    g_InputState.axisX = g_InputState.axisY = 0;
+#endif
     int numjoysticks;
     SDL_JoystickID* joysticks = SDL_GetJoysticks(&numjoysticks);
     if (numjoysticks > 0 && g_fUseJoystick)
@@ -233,6 +252,12 @@ PAL_DetectJoystick(
             if (PAL_IS_VALID_JOYSTICK(SDL_GetJoystickNameForID(instance_id)))
             {
                 g_pJoy = SDL_OpenJoystick(instance_id);
+                if (!g_pJoy) continue;
+#ifdef PAL_UNIX_GLES
+                gamepad = SDL_OpenGamepad(instance_id);
+                SDL_Log("PAL input: %s (%s)", SDL_GetJoystickName(g_pJoy),
+                        gamepad ? "gamepad" : "raw joystick");
+#endif
                 break;
             }
         }
@@ -267,6 +292,9 @@ PAL_DetectJoystick(
     {
         g_pJoy = NULL;
     }
+#if SDL_VERSION_ATLEAST(3,0,0)
+    SDL_free(joysticks);
+#endif
 }
 #endif
 
@@ -787,6 +815,31 @@ PAL_MouseEventFilter(
 #endif
 }
 
+#if defined(PAL_UNIX_GLES) && PAL_HAS_JOYSTICKS
+static void PAL_PadAction(unsigned button)
+{
+   button = PAL_HandheldButton(button, PAL_HandheldOption("PAL_SWAP_AB", "1"),
+                               PAL_HandheldOption("PAL_SWAP_XY", "1"));
+   g_InputState.dwKeyPress |= (button & 1) ? kKeySearch : kKeyMenu;
+}
+
+static const int padKeys[] = { kKeyUp, kKeyDown, kKeyLeft, kKeyRight };
+
+static void PAL_SetPadMask(int mask)
+{
+   int changed = padMask ^ mask;
+   for (unsigned i = 0; i < SDL_arraysize(padKeys); i++)
+   {
+      int key = padKeys[i];
+      if (!(changed & key)) continue;
+      if (mask & key) PAL_KeyDown(key, FALSE);
+      else PAL_KeyUp(key);
+   }
+   padMask = mask;
+   g_InputState.joystickNeedUpdate = TRUE;
+}
+#endif
+
 static VOID
 PAL_JoystickEventFilter(
    const SDL_Event       *lpEvent
@@ -815,54 +868,65 @@ PAL_JoystickEventFilter(
        PAL_DetectJoystick();
        break;
 #endif
-   case SDL_JOYAXISMOTION:
-      //
-      // Moved an axis on joystick
-      //
-      g_InputState.joystickNeedUpdate = TRUE;
-      switch (lpEvent->jaxis.axis)
+#ifdef PAL_UNIX_GLES
+   case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+   case SDL_EVENT_GAMEPAD_BUTTON_UP:
+   {
+      const SDL_GamepadButtonEvent *ev = &lpEvent->gbutton;
+      if (!gamepad || ev->which != SDL_GetGamepadID(gamepad)) break;
+      if (PAL_ExitChord(&exitHeld, ev->button, ev->down))
+         PAL_Shutdown(0);
+      if (ev->down && ev->button <= SDL_GAMEPAD_BUTTON_NORTH)
+         PAL_PadAction(ev->button);
+      if (ev->button >= SDL_GAMEPAD_BUTTON_DPAD_UP && ev->button <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
       {
-      case 0:
-         //
-         // X axis
-         //
-         if (lpEvent->jaxis.value > 3200)
-         {
-            g_InputState.axisX = 1;
-         }
-         else if (lpEvent->jaxis.value < -3200)
-         {
-            g_InputState.axisX = -1;
-         }
-         else
-         {
-            g_InputState.axisX = 0;
-         }
-         break;
-
-      case 1:
-         //
-         // Y axis
-         //
-         if (lpEvent->jaxis.value > 3200)
-         {
-            g_InputState.axisY = 1;
-         }
-         else if (lpEvent->jaxis.value < -3200)
-         {
-            g_InputState.axisY = -1;
-         }
-         else
-         {
-            g_InputState.axisY = 0;
-         }
-         break;
+         int key = padKeys[ev->button - SDL_GAMEPAD_BUTTON_DPAD_UP];
+         PAL_SetPadMask(ev->down ? padMask | key : padMask & ~key);
       }
       break;
+   }
+#endif
+#ifdef PAL_UNIX_GLES
+   case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+#endif
+   case SDL_JOYAXISMOTION:
+   {
+      int axis, value;
+#ifdef PAL_UNIX_GLES
+      // A mapped stick may use other axes or an inverted range. Ignore
+      // duplicate raw events, including triggers sharing the first axes.
+      if (lpEvent->type == SDL_EVENT_GAMEPAD_AXIS_MOTION)
+      {
+         if (!gamepad || lpEvent->gaxis.which != SDL_GetGamepadID(gamepad)) break;
+         if (lpEvent->gaxis.axis != SDL_GAMEPAD_AXIS_LEFTX &&
+             lpEvent->gaxis.axis != SDL_GAMEPAD_AXIS_LEFTY) break;
+         axis = lpEvent->gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX ? 0 : 1;
+         value = lpEvent->gaxis.value;
+      }
+      else
+#endif
+      {
+#ifdef PAL_UNIX_GLES
+         if (gamepad || !g_pJoy || lpEvent->jaxis.which != SDL_GetJoystickID(g_pJoy)) break;
+#endif
+         axis = lpEvent->jaxis.axis;
+         value = lpEvent->jaxis.value;
+      }
+      if (axis > 1) break;
+      g_InputState.joystickNeedUpdate = TRUE;
+      value = value > 3200 ? 1 : value < -3200 ? -1 : 0;
+      if (axis == 0) g_InputState.axisX = value;
+      else g_InputState.axisY = value;
+      break;
+   }
 
    case SDL_JOYHATMOTION:
    {
+#ifdef PAL_UNIX_GLES
+       if (gamepad || !g_pJoy || lpEvent->jhat.which != SDL_GetJoystickID(g_pJoy)) break;
+#else
        static int lastKeyMask = 0;
+#endif
        int newKeyMask = 0;
 
        switch (lpEvent->jhat.value)
@@ -878,6 +942,9 @@ PAL_JoystickEventFilter(
        case SDL_HAT_CENTERED:   newKeyMask = 0; break;
        }
 
+#ifdef PAL_UNIX_GLES
+       PAL_SetPadMask(newKeyMask);
+#else
        int releaseMask = lastKeyMask & ~newKeyMask;
        int pressMask = newKeyMask & ~lastKeyMask;
 
@@ -888,16 +955,36 @@ PAL_JoystickEventFilter(
        }
 
        lastKeyMask = newKeyMask;
+#endif
 
        g_InputState.prevdir = g_InputState.dir;
        break;
    }
 
+#ifdef PAL_UNIX_GLES
+   case SDL_EVENT_JOYSTICK_BUTTON_UP:
+#endif
    case SDL_JOYBUTTONDOWN:
       //
       // Pressed the joystick button
       //
-      switch (lpEvent->jbutton.button & 1)
+   {
+      unsigned button = lpEvent->jbutton.button;
+#ifdef PAL_UNIX_GLES
+      if (!g_pJoy || lpEvent->jbutton.which != SDL_GetJoystickID(g_pJoy)) break;
+      if (gamepad) break;
+      // Unmapped Linux joystick fallback uses the conventional Back/Start pair.
+      if (button == 8 || button == 9)
+      {
+         if (PAL_ExitChord(&exitHeld, button == 8 ? SDL_GAMEPAD_BUTTON_BACK :
+                           SDL_GAMEPAD_BUTTON_START, lpEvent->jbutton.down))
+            PAL_Shutdown(0);
+         break;
+      }
+      // Unknown buttons can be a button-based D-pad, not face actions.
+      if (lpEvent->jbutton.down && button < 4) PAL_PadAction(button);
+#else
+      switch (button & 1)
       {
       case 0:
          g_InputState.dwKeyPress |= kKeyMenu;
@@ -907,7 +994,9 @@ PAL_JoystickEventFilter(
          g_InputState.dwKeyPress |= kKeySearch;
          break;
       }
+#endif
       break;
+   }
    }
 #endif
 }
@@ -943,6 +1032,13 @@ VOID
       [kDirNorth] = kKeyUp
    };
 
+#ifdef PAL_UNIX_GLES
+   if (padMask)
+   {
+      lastAxisDir = kDirUnknown;
+      return;
+   }
+#endif
    if( g_InputState.axisX == 1 && g_InputState.axisY >= 0 )
    {
       newDir = kDirEast;
@@ -1749,6 +1845,9 @@ PAL_InitInput(
    // MUST FOR PLATFORMS THAT DOES NOT SUPPORT JOYSTICKS HOTPLUG
    //
 #if PAL_HAS_JOYSTICKS
+#ifdef PAL_UNIX_GLES
+   SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+#endif
    PAL_DetectJoystick();
 #endif
 
@@ -1783,6 +1882,10 @@ PAL_ShutdownInput(
 #endif
 
 #if PAL_HAS_JOYSTICKS
+#ifdef PAL_UNIX_GLES
+   if (gamepad) SDL_CloseGamepad(gamepad);
+   gamepad = NULL;
+#endif
    if (g_pJoy != NULL)
    {
       SDL_JoystickClose(g_pJoy);

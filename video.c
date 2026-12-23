@@ -20,6 +20,9 @@
 //
 #include <float.h>
 #include "main.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/handheld.h"
+#endif
 
 // Screen buffer
 SDL_Surface              *gpScreen           = NULL;
@@ -508,9 +511,34 @@ VIDEO_Startup(
    //
    if (gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
    {
+#ifdef PAL_UNIX_GLES
+      // Query again on each launch: the handheld may now be docked.
+      const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+      if (mode && mode->w > 0 && mode->h > 0)
+      {
+         gConfig.dwScreenWidth = mode->w;
+         gConfig.dwScreenHeight = mode->h;
+         gConfig.fFullScreen = TRUE;
+         UTIL_LogOutput(LOGLEVEL_WARNING, "[Handheld] display %dx%d\n", mode->w, mode->h);
+      }
+#endif
       VIDEO_ChooseCanvas();
    }
+#ifdef PAL_UNIX_GLES
+   // A GLES context requires its window before creating pipelines and textures.
+   const bool useVulkan = PAL_UseVulkan();
+   if (!useVulkan && !gpWindow && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
+   {
+      SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+      SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+      SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+      gpWindow = SDL_CreateWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight,
+                                  PAL_VIDEO_INIT_FLAGS | SDL_WINDOW_OPENGL);
+   }
+   gfUseGPU = (gpWindow || useVulkan) && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen && VIDEO_GPU_Init();
+#else
    gfUseGPU = gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen && VIDEO_GPU_Init();
+#endif
    if (!gfUseGPU)
    {
       VIDEO_ResetCanvas();
@@ -572,6 +600,11 @@ VIDEO_Startup(
    }
    if (!gfUseGPU)
    {
+#ifdef PAL_UNIX_GLES
+      // A launcher may retry GLES only before gameplay starts.
+      if (useVulkan && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
+         return PAL_RENDERER_UNAVAILABLE;
+#endif
       VIDEO_ResetCanvas();
    }
 
@@ -591,7 +624,9 @@ VIDEO_Startup(
          fp = UTIL_OpenFileForMode("hd_unsupported.txt", "w");
          if (fp) { fputs("shown\n", fp); fclose(fp); }
          SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "仙剑98高清",
-#ifdef _WIN32
+#ifdef PAL_UNIX_GLES
+            "掌机未能启用高清画面，已自动改用原版画面，存档不受影响。\n\n"
+#elif defined(_WIN32)
             "这台电脑的显卡不支持高清画面需要的图形功能（Direct3D 12 或 Vulkan），已自动改用原版画面，游戏可以正常玩，存档不受影响。\n更新显卡驱动后可能就好了。\n\n"
 #else
             "你的手机不支持高清画面需要的图形功能（Vulkan），已自动改用原版画面，游戏可以正常玩，存档不受影响。\n\n"

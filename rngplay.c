@@ -22,6 +22,9 @@
 // Copyright (c) 2006-2007, Lou Yihua.
 //
 
+#ifdef PAL_PAK_MOVIES
+#include "unix/gles/movie.h"
+#endif
 #include "main.h"
 
 static INT
@@ -532,6 +535,9 @@ PAL_RNGPlay(
 	  PAL_DelayUntilPC(iTime);
    }
 
+#ifdef PAL_PAK_MOVIES
+   PAL_CloseMovie();
+#endif
    VIDEO_HD_SetAmbient(FALSE);
    fclose(fp);
    free(rng);
